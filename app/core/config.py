@@ -27,6 +27,18 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
 
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """Get CORS origins as a list, handling both list and string formats"""
+        if isinstance(self.CORS_ORIGINS, str):
+            # If it's a string from env, parse it
+            import json
+            try:
+                return json.loads(self.CORS_ORIGINS)
+            except:
+                return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+        return self.CORS_ORIGINS
+
     # Database
     DATABASE_URL: str = "sqlite:///./servoise.db"
 

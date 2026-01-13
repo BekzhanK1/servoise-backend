@@ -37,13 +37,14 @@ def create_application() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Middleware
+    # Middleware - CORS must be added before other middleware
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,
+        allow_origins=settings.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["*"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
         allow_headers=["*"],
+        expose_headers=["*"],
     )
 
     # GZip compression for better performance

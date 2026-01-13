@@ -1,6 +1,6 @@
 """
 Authentication endpoints
-Google OAuth implementation
+Google OAuth and email/password authentication
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status, Header
@@ -10,13 +10,29 @@ from google.auth.transport import requests
 from google.oauth2 import id_token
 from typing import Optional
 from urllib.parse import urlencode
+from pydantic import BaseModel, EmailStr, Field
 
 from app.db.base import get_db
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.core.config import settings
-from app.core.security import create_access_token
+from app.core.security import create_access_token, verify_password, get_password_hash
 
 router = APIRouter()
+
+
+# Pydantic models for request/response
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    password: str = Field(..., min_length=8, max_length=100)
+    password_confirm: str = Field(..., min_length=8, max_length=100)
+    role: UserRole = UserRole.AGENT_USER
+
+
+class SignInRequest(BaseModel):
+    email: EmailStr
+    password: str
 
 
 @router.get("/google")
@@ -108,12 +124,13 @@ async def google_callback(
                 if not user.full_name:
                     user.full_name = full_name
             else:
-                # Create new user
+                # Create new user (default role for Google OAuth users)
                 user = User(
                     email=email,
                     full_name=full_name,
                     avatar_url=avatar_url,
                     google_id=google_id,
+                    role=UserRole.AGENT_USER,  # Default role for Google OAuth
                     is_verified=True,
                 )
                 db.add(user)
@@ -149,6 +166,115 @@ async def google_callback(
         )
 
 
+@router.post("/register")
+async def register(
+    request: RegisterRequest,
+    db: Session = Depends(get_db),
+):
+    """Register a new user with email and password"""
+    # Check if passwords match
+    if request.password != request.password_confirm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwords do not match",
+        )
+
+    # Check if user already exists
+    existing_user = db.query(User).filter(User.email == request.email).first()
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered",
+        )
+
+    # Combine first and last name into full_name
+    full_name = f"{request.first_name} {request.last_name}".strip()
+
+    # Create new user
+    user = User(
+        email=request.email,
+        full_name=full_name,
+        password_hash=get_password_hash(request.password),
+        role=request.role,
+        is_verified=False,  # Email verification can be added later
+    )
+
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    # Create access token
+    access_token = create_access_token(
+        data={"sub": user.email, "user_id": user.id}
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "avatar_url": user.avatar_url,
+            "role": user.role.value,
+        },
+    }
+
+
+@router.post("/signin")
+async def sign_in(
+    request: SignInRequest,
+    db: Session = Depends(get_db),
+):
+    """Sign in with email and password"""
+    # Find user by email
+    user = db.query(User).filter(User.email == request.email).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    # Check if user has a password (not Google-only account)
+    if not user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This account uses Google sign-in. Please use Google to sign in.",
+        )
+
+    # Verify password
+    if not verify_password(request.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    # Check if user is active
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is inactive",
+        )
+
+    # Create access token
+    access_token = create_access_token(
+        data={"sub": user.email, "user_id": user.id}
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "avatar_url": user.avatar_url,
+            "role": user.role.value,
+        },
+    }
+
+
 @router.get("/me")
 async def get_current_user(
     authorization: Optional[str] = Header(None),
@@ -181,6 +307,7 @@ async def get_current_user(
             "email": user.email,
             "full_name": user.full_name,
             "avatar_url": user.avatar_url,
+            "role": user.role.value,
             "is_active": user.is_active,
             "is_verified": user.is_verified,
         }
