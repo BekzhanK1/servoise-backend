@@ -38,13 +38,20 @@ def create_application() -> FastAPI:
     )
 
     # Middleware - CORS must be added before other middleware
+    cors_origins = settings.cors_origins_list
+    
+    # Log CORS origins in debug mode for troubleshooting
+    if settings.DEBUG:
+        print(f"DEBUG: CORS origins configured: {cors_origins}")
+    
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
+        allow_origins=cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"],
         allow_headers=["*"],
         expose_headers=["*"],
+        max_age=3600,  # Cache preflight requests for 1 hour
     )
 
     # GZip compression for better performance

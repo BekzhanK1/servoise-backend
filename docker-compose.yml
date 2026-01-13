@@ -14,6 +14,10 @@ services:
       - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      # Production URLs:
+      # GOOGLE_REDIRECT_URI=https://api.servoise.com/api/v1/auth/google/callback
+      # FRONTEND_CALLBACK_URL=https://servoise.com/callback
+      # CORS_ORIGINS=["https://servoise.com","https://www.servoise.com"]
       - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/v1/auth/google/callback}
       - FRONTEND_CALLBACK_URL=${FRONTEND_CALLBACK_URL:-http://localhost:3000/callback}
       - CORS_ORIGINS=${CORS_ORIGINS:-["http://localhost:3000"]}

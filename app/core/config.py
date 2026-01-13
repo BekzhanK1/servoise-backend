@@ -21,10 +21,14 @@ class Settings(BaseSettings):
     WORKERS: int = 4  # Number of worker processes for production
 
     # CORS
+    # Default to localhost for development, override with env var for production
+    # Production: ["https://servoise.com", "https://www.servoise.com"]
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://localhost:3001",
         "http://127.0.0.1:3000",
+        "https://servoise.com",
+        "https://www.servoise.com",
     ]
 
     @property
@@ -34,10 +38,18 @@ class Settings(BaseSettings):
             # If it's a string from env, parse it
             import json
             try:
-                return json.loads(self.CORS_ORIGINS)
-            except:
-                return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
-        return self.CORS_ORIGINS
+                # Try JSON first (for array format)
+                parsed = json.loads(self.CORS_ORIGINS)
+                if isinstance(parsed, list):
+                    return parsed
+            except (json.JSONDecodeError, ValueError):
+                # If JSON fails, try comma-separated string
+                origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+                if origins:
+                    return origins
+            # Fallback: return as single-item list
+            return [self.CORS_ORIGINS] if self.CORS_ORIGINS else []
+        return self.CORS_ORIGINS if isinstance(self.CORS_ORIGINS, list) else []
 
     # Database
     DATABASE_URL: str = "sqlite:///./servoise.db"
@@ -54,8 +66,10 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     # Backend callback URL (what Google redirects to)
+    # Production: https://api.servoise.com/api/v1/auth/google/callback
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
     # Frontend callback URL (where backend redirects after auth)
+    # Production: https://servoise.com/callback
     FRONTEND_CALLBACK_URL: str = "http://localhost:3000/callback"
 
     # API Keys (for future AI integrations)
